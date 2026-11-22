@@ -13,12 +13,19 @@ import { IOffer } from '@/src/core/models/Offer/Offer';
 
 export type MyBookingsView = 'list' | 'overview' | 'payment' | 'receipt';
 
+export interface MyBookingsNavigationRequest {
+    view: MyBookingsView;
+    bookingId?: string | null;
+    mode: 'push' | 'return';
+}
+
 export interface UseMyBookingsWorkflowParams {
     userBookings?: Booking[];
     userCancellations?: Cancellation[];
     initialBookingId?: string | null;
     initialView?: MyBookingsView;
     onBackPress: () => void;
+    onNavigateView?: (request: MyBookingsNavigationRequest) => void;
     onCancelBookingPress: (booking: Booking, reason: string, userWallet?: IUserWalletDetails<Date>) => Promise<void> | void;
     onRescheduleBooking?: (booking: Booking, newOffer: IOffer, reason?: string) => Promise<void> | void;
     onRefundBookingPress?: (booking: Booking, reason: string, userWallet?: IUserWalletDetails<Date>) => Promise<void> | void;
@@ -30,6 +37,7 @@ export function useMyBookingsWorkflow({
     initialBookingId,
     initialView,
     onBackPress,
+    onNavigateView,
     onCancelBookingPress,
     onRescheduleBooking,
     onRefundBookingPress,
@@ -44,12 +52,8 @@ export function useMyBookingsWorkflow({
     // Sync external navigation search params during render
     if (initialKey !== prevInitialKey) {
         setPrevInitialKey(initialKey);
-        if (initialView) {
-            setCurrentView(initialView);
-        }
-        if (initialBookingId !== undefined) {
-            setSelectedBookingId(initialBookingId);
-        }
+        setCurrentView(initialView || 'list');
+        setSelectedBookingId(initialBookingId || null);
     }
 
     // Memoize selected booking instances
@@ -63,67 +67,89 @@ export function useMyBookingsWorkflow({
         return userCancellations.find(c => c.bookingId === selectedBookingId) || null;
     }, [userCancellations, selectedBookingId]);
 
+    const navigateToView = useCallback((
+        view: MyBookingsView,
+        mode: 'push' | 'return',
+        targetBookingId: string | null = selectedBookingId
+    ) => {
+        if (onNavigateView) {
+            onNavigateView({
+                view,
+                bookingId: view === 'list' ? null : targetBookingId,
+                mode,
+            });
+            return;
+        }
+        if (targetBookingId !== selectedBookingId && view !== 'list') {
+            setSelectedBookingId(targetBookingId);
+        }
+        setCurrentView(view);
+    }, [onNavigateView, selectedBookingId]);
+
+    const handleReturnToListPress = useCallback(() => {
+        navigateToView('list', 'return', null);
+    }, [navigateToView]);
+
+    const handleReturnToOverviewPress = useCallback(() => {
+        navigateToView('overview', 'return');
+    }, [navigateToView]);
+
     const handleHeaderBackPress = useCallback(() => {
         if (currentView === 'overview') {
-            setCurrentView('list');
+            handleReturnToListPress();
             return;
         }
-        if (currentView === 'payment') {
-            setCurrentView('overview');
-            return;
-        }
-        if (currentView === 'receipt') {
-            setCurrentView('overview');
+        if (currentView === 'payment' || currentView === 'receipt') {
+            handleReturnToOverviewPress();
             return;
         }
         onBackPress();
-    }, [currentView, onBackPress]);
+    }, [currentView, handleReturnToListPress, handleReturnToOverviewPress, onBackPress]);
 
     const handleBookingSelectPress = useCallback((booking: Booking) => {
-        setSelectedBookingId(booking.id);
-        setCurrentView('overview');
-    }, []);
+        navigateToView('overview', 'push', booking.id);
+    }, [navigateToView]);
 
     const handleProceedToPaymentPress = useCallback(() => {
-        setCurrentView('payment');
-    }, []);
+        navigateToView('payment', 'push');
+    }, [navigateToView]);
 
     const handleViewReceiptPress = useCallback(() => {
-        setCurrentView('receipt');
-    }, []);
+        navigateToView('receipt', 'push');
+    }, [navigateToView]);
 
     const handleCancelConfirm = useCallback(async (booking: Booking, reason: string, userWallet?: IUserWalletDetails<Date>) => {
         const isDraft = booking.status === 'for-reservation';
         try {
             await onCancelBookingPress(booking, reason, userWallet);
             if (isDraft) {
-                setCurrentView('list');
+                handleReturnToListPress();
                 showToast.success('Reservation cancelled successfully.');
             }
         } catch (err: unknown) {
             if (isDraft) {
-                setCurrentView('list');
+                handleReturnToListPress();
                 showToast.error(
                     err instanceof Error ? err.message : 'Failed to cancel reservation.'
                 );
             }
             throw err;
         }
-    }, [onCancelBookingPress, showToast]);
+    }, [handleReturnToListPress, onCancelBookingPress, showToast]);
 
     const handleRescheduleConfirm = useCallback(async (booking: Booking, newOffer: IOffer, reason?: string) => {
         if (!onRescheduleBooking) return;
         try {
             await onRescheduleBooking(booking, newOffer, reason);
-            setCurrentView('list');
+            handleReturnToListPress();
             showToast.success('Reschedule request submitted successfully.');
         } catch (err: unknown) {
-            setCurrentView('list');
+            handleReturnToListPress();
             showToast.error(
                 err instanceof Error ? err.message : 'Failed to submit reschedule request.'
             );
         }
-    }, [onRescheduleBooking, showToast]);
+    }, [handleReturnToListPress, onRescheduleBooking, showToast]);
 
     const handleRefundConfirm = useCallback(async (booking: Booking, reason: string, userWallet?: IUserWalletDetails<Date>) => {
         if (onRefundBookingPress) {
@@ -138,6 +164,8 @@ export function useMyBookingsWorkflow({
         selectedBookingCancellation,
         showToast,
         handleHeaderBackPress,
+        handleReturnToListPress,
+        handleReturnToOverviewPress,
         handleBookingSelectPress,
         handleProceedToPaymentPress,
         handleViewReceiptPress,
