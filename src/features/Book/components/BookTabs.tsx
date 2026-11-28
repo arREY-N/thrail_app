@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 
 import CustomText from '@/src/components/CustomText';
+import SkeletonEffect from '@/src/components/SkeletonEffect';
 import { Colors } from '@/src/constants/colors';
 import { useScrollFades } from '@/src/hooks/useScrollFades';
 import { useWebDragScroll } from '@/src/hooks/useWebDragScroll';
@@ -32,6 +33,7 @@ export interface BookTabsProps {
     tabs: (string | TabItem)[];
     activeTab: string;
     onTabChange: (tabId: string) => void;
+    isLoading?: boolean;
     style?: StyleProp<ViewStyle>;
     contentContainerStyle?: StyleProp<ViewStyle>;
     fadeBackgroundColor?: string;
@@ -41,6 +43,7 @@ const BookTabs: React.FC<BookTabsProps> = ({
     tabs,
     activeTab, 
     onTabChange,
+    isLoading = false,
     style,
     contentContainerStyle,
     fadeBackgroundColor = Colors.BACKGROUND,
@@ -65,6 +68,18 @@ const BookTabs: React.FC<BookTabsProps> = ({
         const scrollXTarget = x - (viewportWidth / 2) + (tabWidth / 2);
         scrollViewRef.current?.scrollTo({ x: Math.max(0, scrollXTarget), animated: true });
     }, [activeTab, tabLayouts, viewportWidth]);
+
+    if (isLoading) {
+        return (
+            <View style={[styles.tabContainer, style]}>
+                <View style={[styles.tabScrollContent, styles.skeletonRow, contentContainerStyle]}>
+                    <SkeletonEffect style={[styles.tabSkeletonPill, styles.tabSkeletonWide]} />
+                    <SkeletonEffect style={[styles.tabSkeletonPill, styles.tabSkeletonMedium]} />
+                    <SkeletonEffect style={[styles.tabSkeletonPill, styles.tabSkeletonCompact]} />
+                </View>
+            </View>
+        );
+    }
 
     if (!tabs || tabs.length === 0) return null;
 
@@ -269,6 +284,23 @@ const styles = StyleSheet.create({
         bottom: 0,
         width: 24,
         zIndex: 1,
+    },
+    skeletonRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    tabSkeletonPill: {
+        height: 38,
+        borderRadius: 20,
+    },
+    tabSkeletonWide: {
+        width: 98,
+    },
+    tabSkeletonMedium: {
+        width: 90,
+    },
+    tabSkeletonCompact: {
+        width: 84,
     },
 });
 
