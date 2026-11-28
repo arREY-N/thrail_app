@@ -98,14 +98,18 @@ export const bookingStoreCreator: StateCreator<BookingState, [["zustand/immer", 
 
     subscribeToUserBookings: (userId: string): Unsubscribe => {
         try {
+            if (get().userBookings.length === 0) {
+                set({ isFetching: true, subscriptionError: null });
+            }
             return BookingRepo.listenToUserBookings(userId, (bookings) =>
                 set({
                     userBookings: bookings,
+                    isFetching: false,
                 }),
             );
         } catch (error) {
             console.error("Error subscribing to user bookings: ", error);
-            set({ subscriptionError: "Failed to subscribe to user bookings" });
+            set({ subscriptionError: "Failed to subscribe to user bookings", isFetching: false });
             throw error;
         }
     },
