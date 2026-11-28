@@ -17,7 +17,6 @@ import {
 import CustomFilterModal from '@/src/components/CustomFilterModal';
 import CustomHeader from '@/src/components/CustomHeader';
 import CustomIcon from '@/src/components/CustomIcon';
-import CustomLoading from '@/src/components/CustomLoading';
 import CustomText from '@/src/components/CustomText';
 import ErrorMessage from '@/src/components/ErrorMessage';
 import ScreenWrapper from '@/src/components/ScreenWrapper';
@@ -305,17 +304,31 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
         );
     }
 
+    // Shared non-blocking fallback if a detail sub-view is active while selectedBooking is loading or missing
+    if (!selectedBooking) {
+        const fallbackTitle =
+            currentView === 'payment'
+                ? 'Setup Payment'
+                : currentView === 'receipt'
+                    ? 'Official Receipt'
+                    : 'Booking Details';
+
+        return (
+            <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
+                <CustomHeader
+                    title={fallbackTitle}
+                    centerTitle={true}
+                    onBackPress={handleHeaderBackPress}
+                />
+                <View style={[styles.constrainer, styles.listContent]}>
+                    <MyBookingsSkeleton count={3} />
+                </View>
+            </ScreenWrapper>
+        );
+    }
+
     // View 2: Booking Details / Overview
     if (currentView === 'overview') {
-        if (!selectedBooking) {
-            return (
-                <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
-                    <CustomHeader title="Booking Details" onBackPress={handleHeaderBackPress} />
-                    <CustomLoading visible={true} message="Loading booking details..." />
-                </ScreenWrapper>
-            );
-        }
-
         return (
             <BookingDetailsScreen
                 booking={selectedBooking}
@@ -344,15 +357,6 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
 
     // View 3: Payment Screen
     if (currentView === 'payment') {
-        if (!selectedBooking) {
-            return (
-                <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
-                    <CustomHeader title="Payment" onBackPress={handleHeaderBackPress} />
-                    <CustomLoading visible={true} message="Loading payment details..." />
-                </ScreenWrapper>
-            );
-        }
-
         return (
             <PaymentScreen
                 bookingData={selectedBooking}
@@ -366,15 +370,6 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
 
     // View 4: Receipt Screen
     if (currentView === 'receipt') {
-        if (!selectedBooking) {
-            return (
-                <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
-                    <CustomHeader title="Receipt" onBackPress={handleHeaderBackPress} />
-                    <CustomLoading visible={true} message="Loading receipt..." />
-                </ScreenWrapper>
-            );
-        }
-
         return (
             <ReceiptScreen
                 bookingData={selectedBooking}
