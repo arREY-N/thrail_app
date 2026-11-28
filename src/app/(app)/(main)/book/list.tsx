@@ -25,9 +25,9 @@ export default function ListBook() {
         bookingId: rawBookingId,
         view: rawView,
     } = useLocalSearchParams();
-    const bookingId = getSearchParam(rawBookingId);
+    const bookingId = getSearchParam(rawBookingId)?.trim() || undefined;
     const rawViewStr = getSearchParam(rawView);
-    const view: MyBookingsView | undefined = (
+    const parsedView: MyBookingsView | undefined = (
         rawViewStr === 'overview' ||
         rawViewStr === 'payment' ||
         rawViewStr === 'receipt' ||
@@ -35,6 +35,9 @@ export default function ListBook() {
     )
         ? rawViewStr
         : undefined;
+    const view: MyBookingsView = !bookingId
+        ? 'list'
+        : (parsedView ?? 'overview');
 
     const { profile } = useAuthHook();
     const onNavigateView = useMyBookingsWebNavigation();
