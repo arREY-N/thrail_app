@@ -8,6 +8,7 @@ export function useBookingUserList() {
     const bookings = useBookingsStore(s => s.userBookings);
     const subscriptionError = useBookingsStore(s => s.subscriptionError);
     const isFetching = useBookingsStore(s => s.isFetching);
+    const isLoading = useBookingsStore(s => s.isLoading);
 
     useEffect(() => {
         if (!profile?.id) return;
@@ -20,6 +21,7 @@ export function useBookingUserList() {
     return {
         bookings,
         subscriptionError,
-        isFetching
+        isFetching,
+        isLoading
     };
 }

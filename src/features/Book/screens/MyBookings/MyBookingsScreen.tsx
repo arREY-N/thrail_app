@@ -32,7 +32,11 @@ import useBookingFilters from '@/src/features/Book/hooks/useBookingFilters';
 import BookingDetailsScreen from '@/src/features/Book/screens/MyBookings/BookingDetailsScreen';
 import MyBookingsEmptyState from '@/src/features/Book/screens/MyBookings/components/MyBookingsEmptyState';
 import MyBookingsSkeleton from '@/src/features/Book/screens/MyBookings/components/MyBookingsSkeleton';
-import { MyBookingsView, useMyBookingsWorkflow } from '@/src/features/Book/screens/MyBookings/hooks/useMyBookingsWorkflow';
+import {
+    MyBookingsNavigationRequest,
+    MyBookingsView,
+    useMyBookingsWorkflow,
+} from '@/src/features/Book/screens/MyBookings/hooks/useMyBookingsWorkflow';
 import PaymentScreen, { PaymentResultResponse } from '@/src/features/Book/screens/Payment/PaymentScreen';
 import ReceiptScreen from '@/src/features/Book/screens/Payment/ReceiptScreen';
 
@@ -51,6 +55,8 @@ export interface MyBookingsScreenProps {
     isLoading?: boolean;
     /** Back button handler */
     onBackPress: () => void;
+    /** Optional controller-owned view navigation callback (used on Web for browser history sync) */
+    onNavigateView?: (request: MyBookingsNavigationRequest) => void;
     /** Callback when cancel is pressed */
     onCancelBookingPress: (booking: Booking, reason: string, userWallet?: IUserWalletDetails<Date>) => Promise<void> | void;
     /** Callback for refund confirmation */
@@ -92,10 +98,6 @@ export interface MyBookingsScreenProps {
     onSearchUser?: (email: string) => Promise<UserSearchResult[]>;
     /** Callback to explore trails when zero bookings exist */
     onExplorePress?: () => void;
-    /** Callback to retry loading on error */
-    onRetry?: () => void;
-    /** Loading indicator for active retry request */
-    isRetrying?: boolean;
 }
 
 /**
@@ -108,6 +110,7 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
     error,
     isLoading = false,
     onBackPress,
+    onNavigateView,
     onCancelBookingPress,
     onRefundBookingPress,
     onResubmitDocuments,
@@ -126,17 +129,17 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
     onUpdateCancellationReason,
     onAcceptAdminCancellation,
     onExplorePress,
-    onRetry,
-    isRetrying = false,
 }) => {
     const [showFilterModal, setShowFilterModal] = useState<boolean>(false);
 
     // Coordinate workflows, view transitions, selection, and toast notifications
     const {
-        currentView, setCurrentView,
+        currentView,
         selectedBooking,
         selectedBookingCancellation,
         handleHeaderBackPress,
+        handleReturnToListPress,
+        handleReturnToOverviewPress,
         handleBookingSelectPress,
         handleProceedToPaymentPress,
         handleViewReceiptPress,
@@ -149,6 +152,7 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
         initialBookingId,
         initialView,
         onBackPress,
+        onNavigateView,
         onCancelBookingPress,
         onRescheduleBooking,
         onRefundBookingPress,
@@ -214,6 +218,7 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
                     <BookTabs
                         tabs={tabs}
                         activeTab={activeTab}
+                        isLoading={isLoading && userBookings.length === 0}
                         onTabChange={(id: string) =>
                             handleTabPress(id as import('@/src/features/Book/hooks/useBookingFilters').TabId)
                         }
@@ -238,11 +243,7 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
                     ListHeaderComponent={
                         displayError ? (
                             <View style={styles.constrainer}>
-                                <ErrorMessage
-                                    error={displayError}
-                                    onRetry={onRetry}
-                                    isRetrying={isRetrying}
-                                />
+                                <ErrorMessage error={displayError} />
                             </View>
                         ) : null
                     }
@@ -305,17 +306,40 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
         );
     }
 
+    // Shared body-only loading fallback so the header Back button stays clickable while selectedBooking loads
+    if (!selectedBooking) {
+        const fallbackTitle =
+            currentView === 'payment'
+                ? 'Setup Payment'
+                : currentView === 'receipt'
+                    ? 'Official Receipt'
+                    : 'Booking Details';
+        const fallbackMessage =
+            currentView === 'payment'
+                ? 'Loading payment details...'
+                : currentView === 'receipt'
+                    ? 'Loading receipt...'
+                    : 'Loading booking details...';
+
+        return (
+            <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
+                <CustomHeader
+                    title={fallbackTitle}
+                    centerTitle={true}
+                    onBackPress={handleHeaderBackPress}
+                />
+                <View style={styles.loadingBody}>
+                    <CustomLoading
+                        visible={true}
+                        message={fallbackMessage}
+                    />
+                </View>
+            </ScreenWrapper>
+        );
+    }
+
     // View 2: Booking Details / Overview
     if (currentView === 'overview') {
-        if (!selectedBooking) {
-            return (
-                <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
-                    <CustomHeader title="Booking Details" onBackPress={handleHeaderBackPress} />
-                    <CustomLoading visible={true} message="Loading booking details..." />
-                </ScreenWrapper>
-            );
-        }
-
         return (
             <BookingDetailsScreen
                 booking={selectedBooking}
@@ -344,20 +368,11 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
 
     // View 3: Payment Screen
     if (currentView === 'payment') {
-        if (!selectedBooking) {
-            return (
-                <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
-                    <CustomHeader title="Payment" onBackPress={handleHeaderBackPress} />
-                    <CustomLoading visible={true} message="Loading payment details..." />
-                </ScreenWrapper>
-            );
-        }
-
         return (
             <PaymentScreen
                 bookingData={selectedBooking}
-                onContinue={() => setCurrentView('list')}
-                onViewDetails={() => setCurrentView('overview')}
+                onContinue={handleReturnToListPress}
+                onViewDetails={handleReturnToOverviewPress}
                 onBackPress={handleHeaderBackPress}
                 onPayOffer={onPayOffer}
             />
@@ -366,20 +381,11 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
 
     // View 4: Receipt Screen
     if (currentView === 'receipt') {
-        if (!selectedBooking) {
-            return (
-                <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
-                    <CustomHeader title="Receipt" onBackPress={handleHeaderBackPress} />
-                    <CustomLoading visible={true} message="Loading receipt..." />
-                </ScreenWrapper>
-            );
-        }
-
         return (
             <ReceiptScreen
                 bookingData={selectedBooking}
                 cancellation={selectedBookingCancellation}
-                onFinish={() => setCurrentView('overview')}
+                onFinish={handleReturnToOverviewPress}
                 onNavigateToBooking={(targetBookingId) => {
                     const target = userBookings?.find(b => b.id === targetBookingId);
                     if (target) {
@@ -418,6 +424,10 @@ const styles = StyleSheet.create({
     footerText: {
         color: Colors.TEXT_SECONDARY,
         fontStyle: 'italic',
+    },
+    loadingBody: {
+        flex: 1,
+        position: 'relative',
     },
 });
 

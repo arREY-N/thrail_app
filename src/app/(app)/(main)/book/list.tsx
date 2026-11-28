@@ -1,29 +1,50 @@
+/**
+ * @file book/list.tsx
+ * @description Route controller for My Bookings, composing user booking/cancellation hooks,
+ * offer rescheduling data, and Web browser-history view navigation.
+ */
 
 import { CreateBookingFlow } from "@/src/core/flows/CreateBookingFlow";
 import { useAppNavigation } from "@/src/core/hook/navigation/useAppNavigation";
-import { useBookingUserList, useBookingsStore } from "@/src/core/models/Booking/Booking";
+import { useBookingUserList } from "@/src/core/models/Booking/Booking";
 import { useCancellationUser, useCancellationUserList } from "@/src/core/models/Cancellation/Cancellation";
 import { getOffer, useOfferList } from "@/src/core/models/Offer/Offer";
 import { useRescheduleUser } from "@/src/core/models/Reschedule/Reschedule";
 import { useAuthHook } from "@/src/core/models/User/User";
 import getSearchParam from "@/src/core/utility/getSearchParam";
 import MyBookingsScreen from "@/src/features/Book/screens/MyBookings/MyBookingsScreen";
+import { useMyBookingsWebNavigation } from "@/src/features/Book/screens/MyBookings/hooks/useMyBookingsWebNavigation";
+import { MyBookingsView } from "@/src/features/Book/screens/MyBookings/hooks/useMyBookingsWorkflow";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
 
+/**
+ * Route controller for `/book/list` rendering `MyBookingsScreen`.
+ */
 export default function ListBook() {
-    const { bookingId: rawBookingId, view: rawView } = useLocalSearchParams();
-    const bookingId = getSearchParam(rawBookingId);
+    const {
+        bookingId: rawBookingId,
+        view: rawView,
+    } = useLocalSearchParams();
+    const bookingId = getSearchParam(rawBookingId)?.trim() || undefined;
     const rawViewStr = getSearchParam(rawView);
-    const view = (rawViewStr === 'overview' || rawViewStr === 'payment' || rawViewStr === 'receipt' || rawViewStr === 'list')
+    const parsedView: MyBookingsView | undefined = (
+        rawViewStr === 'overview' ||
+        rawViewStr === 'payment' ||
+        rawViewStr === 'receipt' ||
+        rawViewStr === 'list'
+    )
         ? rawViewStr
         : undefined;
+    const view: MyBookingsView = !bookingId
+        ? 'list'
+        : (parsedView ?? 'overview');
 
     const { profile } = useAuthHook();
+    const onNavigateView = useMyBookingsWebNavigation();
 
     const {
         onBackPress,
-        onSeeMoreOffersPress
+        onSeeMoreOffersPress,
     } = useAppNavigation();
 
     const {
@@ -41,13 +62,14 @@ export default function ListBook() {
     } = useCancellationUserList();
 
     const {
-        onRescheduleBooking
+        onRescheduleBooking,
     } = useRescheduleUser();
 
     const {
         bookings,
         subscriptionError,
-        isFetching
+        isFetching,
+        isLoading: isBookingsLoading,
     } = useBookingUserList();
 
     const {
@@ -58,56 +80,16 @@ export default function ListBook() {
         findUser,
     } = CreateBookingFlow();
 
-    const [isRetrying, setIsRetrying] = useState(false);
-    const isStoreLoading = useBookingsStore(s => s.isLoading);
-    const profileId = profile?.id;
-
-    const onRetry = useCallback(async () => {
-        if (!profileId) return;
-        setIsRetrying(true);
-        try {
-            await useBookingsStore.getState().refresh(profileId, 'user');
-            useBookingsStore.getState().subscribeToUserBookings(profileId);
-        } catch (error) {
-            console.error('Failed to retry loading bookings:', error);
-        } finally {
-            setIsRetrying(false);
-        }
-    }, [profileId]);
-
-    const [currentTime] = useState(() => Date.now());
     const { offers } = useOfferList();
-
-    // Collect all offer IDs for which the user currently has an active booking
-    const activeBookedOfferIds = useMemo(() => {
-        const ids = new Set<string>();
-        for (const b of bookings || []) {
-            if (!['cancelled', 'refunded', 'expired', 'rescheduled'].includes(b.status)) {
-                const offId = b.offer?.id || (b as any).offerId;
-                if (offId) ids.add(offId);
-            }
-        }
-        return ids;
-    }, [bookings]);
-
-    const futureOffers = useMemo(
-        () => offers.filter(o => 
-            o.id && 
-            new Date(o.date).getTime() > currentTime &&
-            !activeBookedOfferIds.has(o.id) &&
-            (o.status || '').toLowerCase() !== 'cancelled'
-        ),
-        [offers, currentTime, activeBookedOfferIds]
-    );
 
     return (
         <MyBookingsScreen
-            userBookings={bookings || []}
-            userCancellations={userCancellations || []}
-            isLoading={isFetching || isStoreLoading || isRetrying}
-            isRetrying={isRetrying}
+            userBookings={bookings}
+            userCancellations={userCancellations}
+            isLoading={isFetching || isBookingsLoading}
             error={subscriptionError || cancellationError || cancellationsListError || undefined}
             onBackPress={onBackPress}
+            onNavigateView={onNavigateView}
             onCancelBookingPress={cancelBooking}
             onWithdrawCancellation={cancelUserRequest}
             onUpdateCancellationReason={updateCancellationReason}
@@ -118,14 +100,13 @@ export default function ListBook() {
             onRescheduleBooking={onRescheduleBooking}
             onPayOffer={onPayOffer}
             getBookOffer={getOffer}
-            availableFutureOffers={futureOffers}
+            availableFutureOffers={offers}
             initialBookingId={bookingId}
             initialView={view}
             currentUserProfile={profile}
             onSyncBookingVerification={onSyncBookingVerification}
             onSearchUser={findUser}
             onExplorePress={onSeeMoreOffersPress}
-            onRetry={onRetry}
         />
     );
 }
