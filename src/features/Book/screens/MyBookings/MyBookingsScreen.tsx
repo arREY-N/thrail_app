@@ -17,6 +17,7 @@ import {
 import CustomFilterModal from '@/src/components/CustomFilterModal';
 import CustomHeader from '@/src/components/CustomHeader';
 import CustomIcon from '@/src/components/CustomIcon';
+import CustomLoading from '@/src/components/CustomLoading';
 import CustomText from '@/src/components/CustomText';
 import ErrorMessage from '@/src/components/ErrorMessage';
 import ScreenWrapper from '@/src/components/ScreenWrapper';
@@ -217,6 +218,7 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
                     <BookTabs
                         tabs={tabs}
                         activeTab={activeTab}
+                        isLoading={isLoading && userBookings.length === 0}
                         onTabChange={(id: string) =>
                             handleTabPress(id as import('@/src/features/Book/hooks/useBookingFilters').TabId)
                         }
@@ -304,7 +306,7 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
         );
     }
 
-    // Shared non-blocking fallback if a detail sub-view is active while selectedBooking is loading or missing
+    // Shared body-only loading fallback so the header Back button stays clickable while selectedBooking loads
     if (!selectedBooking) {
         const fallbackTitle =
             currentView === 'payment'
@@ -312,6 +314,12 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
                 : currentView === 'receipt'
                     ? 'Official Receipt'
                     : 'Booking Details';
+        const fallbackMessage =
+            currentView === 'payment'
+                ? 'Loading payment details...'
+                : currentView === 'receipt'
+                    ? 'Loading receipt...'
+                    : 'Loading booking details...';
 
         return (
             <ScreenWrapper backgroundColor={Colors.BACKGROUND}>
@@ -320,8 +328,11 @@ const MyBookingsScreen: React.FC<MyBookingsScreenProps> = ({
                     centerTitle={true}
                     onBackPress={handleHeaderBackPress}
                 />
-                <View style={[styles.constrainer, styles.listContent]}>
-                    <MyBookingsSkeleton count={3} />
+                <View style={styles.loadingBody}>
+                    <CustomLoading
+                        visible={true}
+                        message={fallbackMessage}
+                    />
                 </View>
             </ScreenWrapper>
         );
@@ -413,6 +424,10 @@ const styles = StyleSheet.create({
     footerText: {
         color: Colors.TEXT_SECONDARY,
         fontStyle: 'italic',
+    },
+    loadingBody: {
+        flex: 1,
+        position: 'relative',
     },
 });
 
